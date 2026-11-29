@@ -3,6 +3,7 @@ package io.github.kvtttba.droplet.core.ui.icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -32,6 +33,11 @@ object DropletIconRegistry {
         DropletIconOption("account_balance_wallet", "钱包", DropletIcons.AccountBalanceWallet),
         DropletIconOption("credit_card", "信用卡", DropletIcons.CreditCard),
         DropletIconOption("payments", "现金", DropletIcons.Payments),
+        DropletIconOption("card_membership", "会员卡", DropletIcons.CardMembership),
+        DropletIconOption("shield", "保障/押金", DropletIcons.Shield),
+        DropletIconOption("directions_car", "车子", DropletIcons.DirectionsCar),
+        DropletIconOption("monetization_on", "加密/币", DropletIcons.MonetizationOn),
+        DropletIconOption("star", "自定义", Icons.Rounded.Star),
         DropletIconOption("work", "工作", DropletIcons.Work),
         DropletIconOption("trending_up", "投资", DropletIcons.TrendingUp),
         DropletIconOption("savings", "储蓄", DropletIcons.Savings),
@@ -73,6 +79,11 @@ object DropletIconRegistry {
         "account_balance_wallet" -> DropletIcons.AccountBalanceWallet
         "credit_card" -> DropletIcons.CreditCard
         "payments" -> DropletIcons.Payments
+        "card_membership" -> DropletIcons.CardMembership
+        "shield" -> DropletIcons.Shield
+        "directions_car" -> DropletIcons.DirectionsCar
+        "monetization_on" -> DropletIcons.MonetizationOn
+        "star" -> Icons.Rounded.Star
         "work", "business_center" -> DropletIcons.Work
         "trending_up" -> DropletIcons.TrendingUp
         "savings" -> DropletIcons.Savings

@@ -47,15 +47,19 @@ fun CreateInvestmentAssetSheet(
     availableCashAccounts: List<Account>,
     availableHoldingAccounts: List<Account>,
     isSubmitting: Boolean,
+    initialAssetClass: AssetClass? = null,
     onDismiss: () -> Unit,
     onSubmit: (CreateInvestmentAssetFormInput, (String?) -> Unit) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val today = remember { LocalDate.now() }
     val isoFmt = remember { DateTimeFormatter.ISO_LOCAL_DATE }
+    val startingClass = initialAssetClass ?: AssetClass.ETF
 
-    var assetClass by remember { mutableStateOf(AssetClass.ETF) }
-    var currency by remember { mutableStateOf(AssetsFormatters.assetClassDefaultCurrency(AssetClass.ETF)) }
+    var assetClass by remember(startingClass) { mutableStateOf(startingClass) }
+    var currency by remember(startingClass) {
+        mutableStateOf(AssetsFormatters.assetClassDefaultCurrency(startingClass))
+    }
     var name by remember { mutableStateOf("") }
     var symbol by remember { mutableStateOf("") }
     var includeInNetWorth by remember { mutableStateOf(true) }

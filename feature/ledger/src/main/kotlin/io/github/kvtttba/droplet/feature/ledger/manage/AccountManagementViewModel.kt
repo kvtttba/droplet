@@ -3,16 +3,16 @@ package io.github.kvtttba.droplet.feature.ledger.manage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.kvtttba.droplet.core.database.repository.AccountMutationHelper
 import io.github.kvtttba.droplet.core.database.repository.LedgerRepository
+import io.github.kvtttba.droplet.core.database.repository.SaveOrUpdateAccountInput
 import io.github.kvtttba.droplet.core.model.Account
 import io.github.kvtttba.droplet.core.model.AccountSubType
 import io.github.kvtttba.droplet.core.model.AccountType
 import io.github.kvtttba.droplet.core.model.Currency
-import io.github.kvtttba.droplet.core.model.ExchangeRateSnapshot
-import io.github.kvtttba.droplet.core.model.ExchangeRateSource
 import io.github.kvtttba.droplet.core.model.Money
-import io.github.kvtttba.droplet.feature.ledger.editor.TransactionEditorViewModel
-import java.util.UUID
+import io.github.kvtttba.droplet.core.ui.account.AccountFormSubmission
+import io.github.kvtttba.droplet.core.ui.account.AccountTemplateCatalog
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,7 +37,9 @@ data class AccountManagementUiState(
     val activeGroups: List<AccountSectionGroup> = emptyList(),
     val archivedAccounts: List<AccountWithBalance> = emptyList(),
     val showArchived: Boolean = false,
+    val searchQuery: String = "",
     val totalActiveCount: Int = 0,
+    val isSaving: Boolean = false,
     val userMessage: String? = null,
 )
 
@@ -51,6 +53,7 @@ data class AccountSaveRequest(
     val includeInNetWorth: Boolean,
     val openingBalanceText: String = "",
     val openingRateText: String = "",
+    val targetBalanceText: String = "",
     val creditLimitText: String = "",
     val billingDayText: String = "",
     val dueDayText: String = "",
@@ -63,14 +66,24 @@ class AccountManagementViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val showArchivedFlow = MutableStateFlow(false)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val isSavingFlow = MutableStateFlow(false)
     private val userMessageFlow = MutableStateFlow<String?>(null)
+
+    private val filtersFlow = combine(
+        showArchivedFlow,
+        searchQueryFlow,
+        isSavingFlow,
+        userMessageFlow,
+    ) { showArchived, query, isSaving, message ->
+        FilterAndRuntime(showArchived, query, isSaving, message)
+    }
 
     val uiState: StateFlow<AccountManagementUiState> = combine(
         repository.observeOperationalAccounts(includeArchived = true),
         repository.observeAccountBalances(),
-        showArchivedFlow,
-        userMessageFlow,
-    ) { accounts, balances, showArchived, message ->
+        filtersFlow,
+    ) { accounts, balances, runtime ->
         val balanceByAccount = balances.associateBy { it.accountId }
         val enriched = accounts.map { account ->
             val row = balanceByAccount[account.id]
@@ -85,31 +98,44 @@ class AccountManagementViewModel @Inject constructor(
                 transactionCount = row?.transactionCount ?: 0,
             )
         }
-        val active = enriched.filterNot { it.account.isArchived }
-        val archived = enriched.filter { it.account.isArchived }
+        val activeAll = enriched.filterNot { it.account.isArchived }
+        val archivedAll = enriched.filter { it.account.isArchived }
 
-        val daily = active.filter {
-            it.account.subType in setOf(
-                AccountSubType.CASH,
-                AccountSubType.DEBIT_CARD,
-                AccountSubType.STORED_VALUE,
-            )
+        val keyword = runtime.searchQuery.trim()
+        fun matchesQuery(item: AccountWithBalance): Boolean {
+            if (keyword.isEmpty()) return true
+            val acct = item.account
+            return acct.name.contains(keyword, ignoreCase = true) ||
+                acct.currency.code.contains(keyword, ignoreCase = true) ||
+                subTypeLabel(acct.subType).contains(keyword, ignoreCase = true) ||
+                AccountTemplateCatalog.groupTitleForSubType(acct.subType).contains(keyword, ignoreCase = true)
         }
-        val credit = active.filter { it.account.subType == AccountSubType.CREDIT_CARD }
-        val other = active.filterNot { item -> item in daily || item in credit }
 
-        val groups = buildList {
-            if (daily.isNotEmpty()) add(AccountSectionGroup("日常资金账户", daily))
-            if (credit.isNotEmpty()) add(AccountSectionGroup("信用账户", credit))
-            if (other.isNotEmpty()) add(AccountSectionGroup("投资、贷款与往来账户", other))
-        }
+        val activeFiltered = activeAll.filter(::matchesQuery)
+        val archivedFiltered = archivedAll.filter(::matchesQuery)
+
+        val groups = activeFiltered
+            .groupBy { AccountTemplateCatalog.groupTitleForSubType(it.account.subType) }
+            .entries
+            .sortedBy { entry ->
+                entry.value.minOfOrNull { AccountTemplateCatalog.groupOrderForSubType(it.account.subType) }
+                    ?: Int.MAX_VALUE
+            }
+            .map { (title, list) ->
+                AccountSectionGroup(
+                    title = title,
+                    accounts = list.sortedWith(compareBy({ it.account.sortOrder }, { it.account.name })),
+                )
+            }
 
         AccountManagementUiState(
             activeGroups = groups,
-            archivedAccounts = archived,
-            showArchived = showArchived,
-            totalActiveCount = active.size,
-            userMessage = message,
+            archivedAccounts = archivedFiltered,
+            showArchived = runtime.showArchived,
+            searchQuery = runtime.searchQuery,
+            totalActiveCount = activeAll.size,
+            isSaving = runtime.isSaving,
+            userMessage = runtime.userMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -127,120 +153,91 @@ class AccountManagementViewModel @Inject constructor(
         showArchivedFlow.update { !it }
     }
 
+    fun onSearchQueryChange(query: String) {
+        searchQueryFlow.value = query
+    }
+
+    fun saveAccountForm(
+        submission: AccountFormSubmission,
+        onComplete: (String?) -> Unit = {},
+    ) {
+        saveAccountInternal(
+            input = SaveOrUpdateAccountInput(
+                existingAccount = submission.existingAccount,
+                name = submission.name,
+                subType = submission.subType,
+                currency = submission.currency,
+                icon = submission.icon,
+                color = submission.color,
+                includeInNetWorth = submission.includeInNetWorth,
+                openingBalanceText = submission.openingBalanceText,
+                targetBalanceText = submission.targetBalanceText,
+                balanceRateText = submission.balanceRateText,
+                creditLimitText = submission.creditLimitText,
+                billingDayText = submission.billingDayText,
+                dueDayText = submission.dueDayText,
+                remindDaysBeforeText = submission.remindDaysBeforeText,
+            ),
+            onComplete = onComplete,
+        )
+    }
+
     fun saveAccount(
         request: AccountSaveRequest,
         onComplete: (Boolean) -> Unit = {},
     ) {
+        saveAccountInternal(
+            input = SaveOrUpdateAccountInput(
+                existingAccount = request.existingAccount,
+                name = request.name,
+                subType = request.subType,
+                currency = request.currency,
+                icon = request.icon,
+                color = request.color,
+                includeInNetWorth = request.includeInNetWorth,
+                openingBalanceText = request.openingBalanceText,
+                targetBalanceText = request.targetBalanceText,
+                balanceRateText = request.openingRateText,
+                creditLimitText = request.creditLimitText,
+                billingDayText = request.billingDayText,
+                dueDayText = request.dueDayText,
+                remindDaysBeforeText = request.remindDaysBeforeText,
+            ),
+            onComplete = { error -> onComplete(error == null) },
+        )
+    }
+
+    private fun saveAccountInternal(
+        input: SaveOrUpdateAccountInput,
+        onComplete: (String?) -> Unit,
+    ) {
         viewModelScope.launch {
+            isSavingFlow.value = true
             val result = runCatching {
-                val trimmedName = request.name.trim()
-                require(trimmedName.isNotEmpty()) { "账户名称不能为空" }
-                val now = System.currentTimeMillis()
-                val existing = request.existingAccount
-                val accountType = accountTypeForSubType(request.subType)
-
-                val isCredit = request.subType == AccountSubType.CREDIT_CARD
-                val creditLimitMinor = if (isCredit && request.creditLimitText.isNotBlank()) {
-                    val m = TransactionEditorViewModel.parsePositiveMoneyOrNull(
-                        request.creditLimitText,
-                        request.currency,
-                    ) ?: error("信用额度格式无效")
-                    m.amountMinor
-                } else {
-                    null
-                }
-                val billingDay = if (isCredit && request.billingDayText.isNotBlank()) {
-                    val d = request.billingDayText.trim().toIntOrNull()
-                        ?: error("账单日必须为 1–31 的整数")
-                    require(d in 1..31) { "账单日必须在 1–31 之间" }
-                    d
-                } else {
-                    null
-                }
-                val dueDay = if (isCredit && request.dueDayText.isNotBlank()) {
-                    val d = request.dueDayText.trim().toIntOrNull()
-                        ?: error("还款日必须为 1–31 的整数")
-                    require(d in 1..31) { "还款日必须在 1–31 之间" }
-                    d
-                } else {
-                    null
-                }
-                val remindDays = if (isCredit && request.remindDaysBeforeText.isNotBlank()) {
-                    val d = request.remindDaysBeforeText.trim().toIntOrNull()
-                        ?: error("提前提醒天数必须为 0–31 的整数")
-                    require(d in 0..31) { "提前提醒天数必须在 0–31 之间" }
-                    d
-                } else {
-                    null
-                }
-
-                val openingBalance = if (existing == null && request.openingBalanceText.isNotBlank()) {
-                    TransactionEditorViewModel.parsePositiveMoneyOrNull(
-                        request.openingBalanceText,
-                        request.currency,
-                    ) ?: error("期初余额必须为大于 0 的有效金额")
-                } else {
-                    null
-                }
-
-                val openingRateOverride = if (
-                    openingBalance != null &&
-                    request.currency != Currency.DEFAULT &&
-                    request.openingRateText.isNotBlank()
-                ) {
-                    ExchangeRateSnapshot.of(
-                        fromCurrency = request.currency,
-                        toCurrency = Currency.DEFAULT,
-                        rateDecimal = request.openingRateText.trim(),
-                        source = ExchangeRateSource.USER_OVERRIDE,
-                        capturedAt = now,
-                    )
-                } else {
-                    null
-                }
-
-                val account = Account(
-                    id = existing?.id ?: "acct:${UUID.randomUUID()}",
-                    name = trimmedName,
-                    type = accountType,
-                    subType = request.subType,
-                    currency = existing?.currency ?: request.currency,
-                    icon = request.icon,
-                    color = request.color,
-                    includeInNetWorth = request.includeInNetWorth,
-                    isArchived = existing?.isArchived ?: false,
-                    isSystem = false,
-                    creditLimitMinor = creditLimitMinor,
-                    billingDay = billingDay,
-                    dueDay = dueDay,
-                    remindDaysBefore = remindDays,
-                    sortOrder = existing?.sortOrder ?: 100,
-                    createdAt = existing?.createdAt ?: now,
-                    updatedAt = now,
-                )
-
-                repository.saveAccount(
-                    account = account,
-                    openingBalance = openingBalance,
-                    openingExchangeRateOverride = openingRateOverride,
-                    nowEpochMs = now,
+                AccountMutationHelper.saveOrUpdate(
+                    repository = repository,
+                    input = input,
+                    nowEpochMs = System.currentTimeMillis(),
                 )
             }
+            isSavingFlow.value = false
 
-            result.onSuccess {
-                userMessageFlow.value = if (request.existingAccount == null) {
-                    if (request.openingBalanceText.isNotBlank()) {
-                        "账户已创建并自动生成期初余额复式分录"
-                    } else {
-                        "账户「${request.name.trim()}」已创建"
-                    }
-                } else {
-                    "账户「${request.name.trim()}」已更新"
+            result.onSuccess { saved ->
+                userMessageFlow.value = when {
+                    saved.created && saved.postedOpeningBalance ->
+                        "账户「${saved.account.name}」已创建并自动生成期初余额复式分录"
+                    saved.created ->
+                        "账户「${saved.account.name}」已创建"
+                    saved.reconciledBalance ->
+                        "账户「${saved.account.name}」已更新并完成余额校准"
+                    else ->
+                        "账户「${saved.account.name}」已更新"
                 }
-                onComplete(true)
+                onComplete(null)
             }.onFailure { err ->
-                userMessageFlow.value = err.message ?: "保存账户失败"
-                onComplete(false)
+                val msg = err.message ?: "保存账户失败"
+                userMessageFlow.value = msg
+                onComplete(msg)
             }
         }
     }
@@ -269,41 +266,21 @@ class AccountManagementViewModel @Inject constructor(
         userMessageFlow.value = null
     }
 
-    companion object {
-        val creatableSubTypes: List<Pair<AccountSubType, String>> = listOf(
-            AccountSubType.DEBIT_CARD to "储蓄卡/活期",
-            AccountSubType.CASH to "现金",
-            AccountSubType.CREDIT_CARD to "信用账户",
-            AccountSubType.STORED_VALUE to "储值卡",
-            AccountSubType.INVEST_CASH to "投资资金户",
-            AccountSubType.LOAN to "分期贷款",
-            AccountSubType.RECEIVABLE to "应收/借出",
-            AccountSubType.PAYABLE to "应付/借入",
-        )
+    private data class FilterAndRuntime(
+        val showArchived: Boolean,
+        val searchQuery: String,
+        val isSaving: Boolean,
+        val userMessage: String?,
+    )
 
-        fun subTypeLabel(subType: AccountSubType): String = when (subType) {
-            AccountSubType.CASH -> "现金"
-            AccountSubType.DEBIT_CARD -> "储蓄/活期"
-            AccountSubType.CREDIT_CARD -> "信用账户"
-            AccountSubType.STORED_VALUE -> "储值账户"
-            AccountSubType.INVEST_CASH -> "投资资金"
-            AccountSubType.INVEST_HOLDING -> "投资持仓"
-            AccountSubType.LOAN -> "分期贷款"
-            AccountSubType.RECEIVABLE -> "应收借出"
-            AccountSubType.PAYABLE -> "应付借入"
-            AccountSubType.REIMBURSEMENT -> "待报销"
-            AccountSubType.CATEGORY -> "分类"
-            AccountSubType.TRADING -> "币种对冲"
-            AccountSubType.OPENING -> "期初权益"
-        }
+    companion object {
+        val creatableSubTypes: List<Pair<AccountSubType, String>>
+            get() = AccountTemplateCatalog.creatableSubTypes
+
+        fun subTypeLabel(subType: AccountSubType): String =
+            AccountTemplateCatalog.subTypeLabel(subType)
 
         fun accountTypeForSubType(subType: AccountSubType): AccountType =
-            when (subType) {
-                AccountSubType.CREDIT_CARD,
-                AccountSubType.LOAN,
-                AccountSubType.PAYABLE,
-                -> AccountType.LIABILITY
-                else -> AccountType.ASSET
-            }
+            AccountTemplateCatalog.accountTypeForSubType(subType)
     }
 }

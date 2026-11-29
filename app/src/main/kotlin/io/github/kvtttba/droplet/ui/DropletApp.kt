@@ -323,7 +323,7 @@ fun DropletApp(
                 onShowMessage = onShowMessage,
             )
         },
-        assetsContent = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onShowMessage ->
+        assetsContent = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, onShowMessage ->
             AssetsRoute(
                 onToggleAmountsHidden = onToggleHidden,
                 onOpenInvestmentDetail = onOpenDetail,
@@ -332,6 +332,7 @@ fun DropletApp(
                 onOpenDebtDetail = onOpenDebt,
                 onOpenReimbursementList = onOpenReimbursements,
                 onOpenMarketSyncSettings = onOpenSyncSettings,
+                onOpenAccountManagement = onOpenAccountManagement,
                 onShowMessage = onShowMessage,
             )
         },
@@ -537,8 +538,9 @@ fun DropletAppShell(
         onOpenDebtDetail: (String) -> Unit,
         onOpenReimbursementList: () -> Unit,
         onOpenMarketSyncSettings: () -> Unit,
+        onOpenAccountManagement: () -> Unit,
         onShowMessage: (String) -> Unit,
-    ) -> Unit = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, _ ->
+    ) -> Unit = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, _ ->
         AssetsScreen(
             uiState = assetsPreviewState ?: AssetsUiState(isLoading = false),
             onToggleAmountsHidden = onToggleHidden,
@@ -548,6 +550,7 @@ fun DropletAppShell(
             onOpenDebtDetail = onOpenDebt,
             onOpenReimbursementList = onOpenReimbursements,
             onOpenMarketSyncSettings = onOpenSyncSettings,
+            onOpenAccountManagement = onOpenAccountManagement,
         )
     },
     editorContent: @Composable (
@@ -796,6 +799,7 @@ private fun DropletAppContent(
         onOpenDebtDetail: (String) -> Unit,
         onOpenReimbursementList: () -> Unit,
         onOpenMarketSyncSettings: () -> Unit,
+        onOpenAccountManagement: () -> Unit,
         onShowMessage: (String) -> Unit,
     ) -> Unit,
     investmentDetailContent: @Composable (
@@ -1014,7 +1018,7 @@ private fun DropletAppContent(
                             }
                         },
                         floatingActionButton = {
-                            if (isTopLevelTab) {
+                            if (isTopLevelTab && currentRoute != DropletTab.ASSETS.route) {
                                 FloatingActionButton(
                                     onClick = { showQuickCaptureSheet = true },
                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -1056,6 +1060,7 @@ private fun DropletAppContent(
                                     { profileId -> navController.navigate(DropletRoutes.debtDetail(profileId)) },
                                     { navController.navigate(DropletRoutes.REIMBURSEMENT_LIST) },
                                     { navController.navigate(DropletRoutes.MARKET_SYNC_SETTINGS) },
+                                    { navController.navigate(DropletRoutes.ACCOUNT_MANAGEMENT) },
                                     showMessage,
                                 )
                             }

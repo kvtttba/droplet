@@ -654,6 +654,48 @@ class LedgerEngineScenariosTest {
     }
 
     @Test
+    fun balanceAdjustment_reconcilesAssetAndLiabilityAndSkipsZeroDelta() {
+        // Asset increases from ¥1,000 -> ¥1,500 (+¥500 against OpeningBalance:CNY)
+        val assetUp = engine.buildBalanceAdjustment(
+            meta = meta(payee = "余额校准"),
+            accountId = "acc:debit:icbc",
+            accountType = AccountType.ASSET,
+            currentBalance = Money.fromDecimalString("1000.00", Currency.CNY),
+            targetBalance = Money.fromDecimalString("1500.00", Currency.CNY),
+            accounts = sampleAccounts,
+        )!!
+        assertZeroSumPerCurrency(assetUp)
+        assertEquals(500_0000L, assetUp.postings.first { it.accountId == "acc:debit:icbc" }.amountMinor)
+        assertEquals(
+            -500_0000L,
+            assetUp.postings.first { it.accountId == SystemAccounts.openingBalanceAccountId(Currency.CNY) }.amountMinor,
+        )
+
+        // Credit card liability adjusts from -¥3,000 -> -¥1,200 (+¥1,800 reduction in debt)
+        val creditAdjust = engine.buildBalanceAdjustment(
+            meta = meta(payee = "余额校准"),
+            accountId = "acc:credit:cmb",
+            accountType = AccountType.LIABILITY,
+            currentBalance = Money.fromDecimalString("-3000.00", Currency.CNY),
+            targetBalance = Money.fromDecimalString("-1200.00", Currency.CNY),
+            accounts = sampleAccounts,
+        )!!
+        assertZeroSumPerCurrency(creditAdjust)
+        assertEquals(1800_0000L, creditAdjust.postings.first { it.accountId == "acc:credit:cmb" }.amountMinor)
+
+        // Zero delta produces null (no-op)
+        val noOp = engine.buildBalanceAdjustment(
+            meta = meta(payee = "余额校准"),
+            accountId = "acc:debit:icbc",
+            accountType = AccountType.ASSET,
+            currentBalance = Money.fromDecimalString("1500.00", Currency.CNY),
+            targetBalance = Money.fromDecimalString("1500.00", Currency.CNY),
+            accounts = sampleAccounts,
+        )
+        assertEquals(null, noOp)
+    }
+
+    @Test
     fun historicalBaseSnapshotLock_doesNotDriftWhenExchangeRatesChangeLater() {
         val ratesAtT1 = ExchangeRateTable.of(
             ExchangeRateSnapshot.of(Currency.USD, Currency.CNY, "7.20", capturedAt = 1000L),

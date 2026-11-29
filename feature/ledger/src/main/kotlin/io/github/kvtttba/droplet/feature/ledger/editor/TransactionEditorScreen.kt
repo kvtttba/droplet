@@ -80,6 +80,7 @@ import io.github.kvtttba.droplet.core.model.Account
 import io.github.kvtttba.droplet.core.model.AccountType
 import io.github.kvtttba.droplet.core.model.Currency
 import io.github.kvtttba.droplet.core.model.Money
+import io.github.kvtttba.droplet.core.ui.account.GroupedAccountPickerSheet
 import io.github.kvtttba.droplet.core.ui.component.DropletCard
 import io.github.kvtttba.droplet.core.ui.component.DropletPillBadge
 import io.github.kvtttba.droplet.core.ui.component.LocalAmountsHidden
@@ -821,6 +822,8 @@ private fun AccountSelectorCard(
     onSelectAccount: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    var showAllAccountsSheet by remember { mutableStateOf(false) }
+
     LaunchedEffect(selectedAccountId, accounts) {
         val index = accounts.indexOfFirst { it.id == selectedAccountId }
         if (index >= 0) {
@@ -829,11 +832,46 @@ private fun AccountSelectorCard(
     }
 
     DropletCard(contentPadding = PaddingValues(14.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (accounts.isNotEmpty()) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { showAllAccountsSheet = true }
+                        .testTag("editor_open_all_accounts_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "全部账户 (${accounts.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "按分组搜索选择账户",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(10.dp))
         LazyRow(
             state = listState,
@@ -910,6 +948,17 @@ private fun AccountSelectorCard(
             }
         }
     }
+
+    if (showAllAccountsSheet) {
+        GroupedAccountPickerSheet(
+            title = title,
+            accounts = accounts,
+            balances = balances,
+            selectedAccountId = selectedAccountId,
+            onSelectAccount = onSelectAccount,
+            onDismiss = { showAllAccountsSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -942,7 +991,7 @@ private fun TransferAccountSection(
             }
         }
         AccountSelectorCard(
-            title = "转入账户（支持信用卡还款 / 跨币种换汇）",
+            title = "转入账户（还款 / 换汇）",
             accounts = uiState.operationalAccounts,
             balances = uiState.accountBalances,
             selectedAccountId = uiState.selectedTargetAccountId,

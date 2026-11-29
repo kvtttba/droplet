@@ -11,9 +11,12 @@ import io.github.kvtttba.droplet.core.model.Money
 
 enum class AssetOverviewGroup {
     DAILY_CASH,
+    ONLINE_WALLET,
+    STORED_VALUE,
     CREDIT,
     INVESTMENT,
     LOAN,
+    FIXED_ASSET,
     DEBT_AND_REIMBURSEMENT,
 }
 
@@ -297,8 +300,11 @@ object PortfolioSummaryAggregator {
     fun mapAccountToGroup(subType: AccountSubType): AssetOverviewGroup = when (subType) {
         AccountSubType.CASH,
         AccountSubType.DEBIT_CARD,
-        AccountSubType.STORED_VALUE,
         -> AssetOverviewGroup.DAILY_CASH
+
+        AccountSubType.ONLINE_WALLET -> AssetOverviewGroup.ONLINE_WALLET
+
+        AccountSubType.STORED_VALUE -> AssetOverviewGroup.STORED_VALUE
 
         AccountSubType.CREDIT_CARD -> AssetOverviewGroup.CREDIT
 
@@ -307,6 +313,8 @@ object PortfolioSummaryAggregator {
         -> AssetOverviewGroup.INVESTMENT
 
         AccountSubType.LOAN -> AssetOverviewGroup.LOAN
+
+        AccountSubType.FIXED_ASSET -> AssetOverviewGroup.FIXED_ASSET
 
         AccountSubType.RECEIVABLE,
         AccountSubType.PAYABLE,

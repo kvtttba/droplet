@@ -2229,4 +2229,137 @@ object DropletIcons {
         }.build()
     }
 
+    val CardMembership: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "CardMembership",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = false,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(20f, 2f)
+                horizontalLineTo(4f)
+                curveToRelative(-1.11f, 0f, -2f, 0.89f, -2f, 2f)
+                verticalLineToRelative(11f)
+                curveToRelative(0f, 1.11f, 0.89f, 2f, 2f, 2f)
+                horizontalLineToRelative(4f)
+                verticalLineToRelative(5f)
+                lineToRelative(4f, -2f)
+                lineToRelative(4f, 2f)
+                verticalLineToRelative(-5f)
+                horizontalLineToRelative(4f)
+                curveToRelative(1.11f, 0f, 2f, -0.89f, 2f, -2f)
+                verticalLineTo(4f)
+                curveToRelative(0f, -1.11f, -0.89f, -2f, -2f, -2f)
+                close()
+                moveTo(20f, 15f)
+                horizontalLineTo(4f)
+                verticalLineToRelative(-2f)
+                horizontalLineToRelative(16f)
+                verticalLineToRelative(2f)
+                close()
+                moveTo(20f, 10f)
+                horizontalLineTo(4f)
+                verticalLineTo(4f)
+                horizontalLineToRelative(16f)
+                verticalLineToRelative(6f)
+                close()
+            }
+        }.build()
+    }
+
+    val DirectionsCar: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "DirectionsCar",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = false,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(18.92f, 6.01f)
+                curveTo(18.72f, 5.42f, 18.16f, 5f, 17.5f, 5f)
+                horizontalLineToRelative(-11f)
+                curveToRelative(-0.66f, 0f, -1.21f, 0.42f, -1.42f, 1.01f)
+                lineTo(3f, 12f)
+                verticalLineToRelative(8f)
+                curveToRelative(0f, 0.55f, 0.45f, 1f, 1f, 1f)
+                horizontalLineToRelative(1f)
+                curveToRelative(0.55f, 0f, 1f, -0.45f, 1f, -1f)
+                verticalLineToRelative(-1f)
+                horizontalLineToRelative(12f)
+                verticalLineToRelative(1f)
+                curveToRelative(0f, 0.55f, 0.45f, 1f, 1f, 1f)
+                horizontalLineToRelative(1f)
+                curveToRelative(0.55f, 0f, 1f, -0.45f, 1f, -1f)
+                verticalLineToRelative(-8f)
+                lineToRelative(-2.08f, -5.99f)
+                close()
+                moveTo(6.5f, 16f)
+                curveToRelative(-0.83f, 0f, -1.5f, -0.67f, -1.5f, -1.5f)
+                reflectiveCurveTo(5.67f, 13f, 6.5f, 13f)
+                reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+                reflectiveCurveTo(7.33f, 16f, 6.5f, 16f)
+                close()
+                moveTo(17.5f, 16f)
+                curveToRelative(-0.83f, 0f, -1.5f, -0.67f, -1.5f, -1.5f)
+                reflectiveCurveToRelative(0.67f, -1.5f, 1.5f, -1.5f)
+                reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+                reflectiveCurveToRelative(-0.67f, 1.5f, -1.5f, 1.5f)
+                close()
+                moveTo(5f, 11f)
+                lineToRelative(1.5f, -4.5f)
+                horizontalLineToRelative(11f)
+                lineTo(19f, 11f)
+                horizontalLineTo(5f)
+                close()
+            }
+        }.build()
+    }
+
+    val MonetizationOn: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "MonetizationOn",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = false,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2f)
+                curveTo(6.48f, 2f, 2f, 6.48f, 2f, 12f)
+                reflectiveCurveToRelative(4.48f, 10f, 10f, 10f)
+                reflectiveCurveToRelative(10f, -4.48f, 10f, -10f)
+                reflectiveCurveTo(17.52f, 2f, 12f, 2f)
+                close()
+                moveTo(13.41f, 18.09f)
+                verticalLineTo(20f)
+                horizontalLineToRelative(-2.67f)
+                verticalLineToRelative(-1.93f)
+                curveToRelative(-1.71f, -0.36f, -3.16f, -1.46f, -3.27f, -3.4f)
+                horizontalLineToRelative(1.96f)
+                curveToRelative(0.1f, 1.05f, 0.82f, 1.87f, 2.65f, 1.87f)
+                curveToRelative(1.96f, 0f, 2.4f, -0.98f, 2.4f, -1.59f)
+                curveToRelative(0f, -0.83f, -0.44f, -1.61f, -2.67f, -2.14f)
+                curveToRelative(-2.48f, -0.6f, -4.18f, -1.62f, -4.18f, -3.67f)
+                curveToRelative(0f, -1.72f, 1.39f, -2.84f, 3.11f, -3.21f)
+                verticalLineTo(4f)
+                horizontalLineToRelative(2.67f)
+                verticalLineToRelative(1.95f)
+                curveToRelative(1.86f, 0.45f, 2.79f, 1.86f, 2.85f, 3.39f)
+                horizontalLineTo(14.3f)
+                curveToRelative(-0.05f, -1.11f, -0.64f, -1.87f, -2.22f, -1.87f)
+                curveToRelative(-1.5f, 0f, -2.4f, 0.68f, -2.4f, 1.64f)
+                curveToRelative(0f, 0.84f, 0.65f, 1.39f, 2.67f, 1.91f)
+                reflectiveCurveToRelative(4.18f, 1.39f, 4.18f, 3.91f)
+                curveToRelative(-0.01f, 1.83f, -1.38f, 2.83f, -3.12f, 3.16f)
+                close()
+            }
+        }.build()
+    }
+
 }

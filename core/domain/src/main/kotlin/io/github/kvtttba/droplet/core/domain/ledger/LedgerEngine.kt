@@ -1124,6 +1124,46 @@ class LedgerEngine(
     }
 
     /**
+     * Builds a signed balance reconciliation entry that moves an ASSET or LIABILITY account
+     * from [currentBalance] to [targetBalance] against `Equity:OpeningBalance:{CCY}`.
+     *
+     * Returns `null` when [targetBalance] already equals [currentBalance] (zero delta).
+     */
+    fun buildBalanceAdjustment(
+        meta: TransactionMeta,
+        accountId: String,
+        accountType: AccountType,
+        currentBalance: Money,
+        targetBalance: Money,
+        exchangeRateOverride: ExchangeRateSnapshot? = null,
+        rateProviderOverride: ExchangeRateProvider? = null,
+        accounts: Map<String, Account>? = null,
+    ): Transaction? {
+        require(accountType == AccountType.ASSET || accountType == AccountType.LIABILITY) {
+            "Balance adjustment only applies to ASSET or LIABILITY accounts, got $accountType"
+        }
+        requireSameCurrency(currentBalance, targetBalance.currency, "Target balance")
+
+        val delta = targetBalance - currentBalance
+        if (delta.isZero) return null
+
+        val openingEquityId = SystemAccounts.openingBalanceAccountId(targetBalance.currency)
+        val drafts = listOf(
+            PostingDraft(accountId, delta, exchangeRateOverride = exchangeRateOverride),
+            PostingDraft(openingEquityId, -delta, exchangeRateOverride = exchangeRateOverride),
+        )
+
+        return commitTransaction(
+            meta = meta,
+            displayType = TransactionDisplayType.SPLIT,
+            drafts = drafts,
+            autoHedgeMultiCurrency = false,
+            rateProviderOverride = rateProviderOverride,
+            accounts = accounts,
+        )
+    }
+
+    /**
      * Direct pass-through builder for Professional Split Mode: supports arbitrary multi-line
      * single-currency or multi-currency postings with full validation and optional Trading hedging.
      */

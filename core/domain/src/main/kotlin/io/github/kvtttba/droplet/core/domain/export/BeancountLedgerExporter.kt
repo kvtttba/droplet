@@ -237,10 +237,12 @@ internal object BeancountLedgerExporter {
             val subTypeGroup = when (account.subType) {
                 AccountSubType.CASH -> "Cash"
                 AccountSubType.DEBIT_CARD -> "DebitCard"
+                AccountSubType.ONLINE_WALLET -> "OnlineWallet"
                 AccountSubType.CREDIT_CARD -> "CreditCard"
                 AccountSubType.STORED_VALUE -> "StoredValue"
                 AccountSubType.INVEST_CASH -> "InvestCash"
                 AccountSubType.INVEST_HOLDING -> "InvestHolding"
+                AccountSubType.FIXED_ASSET -> "FixedAsset"
                 AccountSubType.LOAN -> "Loan"
                 AccountSubType.RECEIVABLE -> "Receivable"
                 AccountSubType.PAYABLE -> "Payable"

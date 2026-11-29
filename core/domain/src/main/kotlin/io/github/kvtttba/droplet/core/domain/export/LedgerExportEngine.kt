@@ -465,10 +465,12 @@ class LedgerExportEngine {
     private fun subTypeLabel(subType: AccountSubType): String = when (subType) {
         AccountSubType.CASH -> "现金"
         AccountSubType.DEBIT_CARD -> "储蓄卡"
+        AccountSubType.ONLINE_WALLET -> "网络钱包"
         AccountSubType.CREDIT_CARD -> "信用账户"
-        AccountSubType.STORED_VALUE -> "储值账户"
+        AccountSubType.STORED_VALUE -> "充值账户"
         AccountSubType.INVEST_CASH -> "投资资金户"
         AccountSubType.INVEST_HOLDING -> "投资持仓"
+        AccountSubType.FIXED_ASSET -> "实物资产"
         AccountSubType.LOAN -> "分期贷款"
         AccountSubType.RECEIVABLE -> "应收借出"
         AccountSubType.PAYABLE -> "应付借入"
