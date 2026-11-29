@@ -1221,10 +1221,12 @@ class DropletAppE2ETest {
         composeRule.waitUntilAtLeastOneExists(hasTestTag("screen_transaction_editor"), timeoutMillis = 5_000)
 
         composeRule.onNodeWithTag("editor_amount_input").performTextReplacement("50")
+        Espresso.closeSoftKeyboard()
         composeRule.onNodeWithTag("editor_lazy_column").performScrollToKey("account_picker")
         composeRule.onNodeWithTag("editor_open_all_accounts_button").performClick()
         composeRule.waitUntilAtLeastOneExists(hasTestTag("grouped_account_picker_sheet"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("grouped_account_picker_search").performTextReplacement("建行")
+        Espresso.closeSoftKeyboard()
         composeRule.waitUntilAtLeastOneExists(hasTestTag("grouped_picker_account_建行信用卡"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("grouped_picker_account_建行信用卡").performClick()
 

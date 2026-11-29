@@ -323,7 +323,7 @@ fun DropletApp(
                 onShowMessage = onShowMessage,
             )
         },
-        assetsContent = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, onShowMessage ->
+        assetsContent = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, onShowMessage, openTemplateReq, onConsumeTemplateReq ->
             AssetsRoute(
                 onToggleAmountsHidden = onToggleHidden,
                 onOpenInvestmentDetail = onOpenDetail,
@@ -334,6 +334,9 @@ fun DropletApp(
                 onOpenMarketSyncSettings = onOpenSyncSettings,
                 onOpenAccountManagement = onOpenAccountManagement,
                 onShowMessage = onShowMessage,
+                openAccountTemplateRequest = openTemplateReq,
+                onConsumeOpenAccountTemplateRequest = onConsumeTemplateReq,
+                showFloatingActionButton = false,
             )
         },
         investmentDetailContent = { onBack, onToggleHidden, onShowMessage ->
@@ -540,7 +543,9 @@ fun DropletAppShell(
         onOpenMarketSyncSettings: () -> Unit,
         onOpenAccountManagement: () -> Unit,
         onShowMessage: (String) -> Unit,
-    ) -> Unit = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, _ ->
+        openAccountTemplateRequest: Boolean,
+        onConsumeOpenAccountTemplateRequest: () -> Unit,
+    ) -> Unit = { onToggleHidden, onOpenDetail, onOpenCreditCard, onOpenLoan, onOpenDebt, onOpenReimbursements, onOpenSyncSettings, onOpenAccountManagement, _, openTemplateReq, onConsumeTemplateReq ->
         AssetsScreen(
             uiState = assetsPreviewState ?: AssetsUiState(isLoading = false),
             onToggleAmountsHidden = onToggleHidden,
@@ -551,6 +556,9 @@ fun DropletAppShell(
             onOpenReimbursementList = onOpenReimbursements,
             onOpenMarketSyncSettings = onOpenSyncSettings,
             onOpenAccountManagement = onOpenAccountManagement,
+            openAccountTemplateRequest = openTemplateReq,
+            onConsumeOpenAccountTemplateRequest = onConsumeTemplateReq,
+            showFloatingActionButton = false,
         )
     },
     editorContent: @Composable (
@@ -801,6 +809,8 @@ private fun DropletAppContent(
         onOpenMarketSyncSettings: () -> Unit,
         onOpenAccountManagement: () -> Unit,
         onShowMessage: (String) -> Unit,
+        openAccountTemplateRequest: Boolean,
+        onConsumeOpenAccountTemplateRequest: () -> Unit,
     ) -> Unit,
     investmentDetailContent: @Composable (
         onNavigateBack: () -> Unit,
@@ -981,6 +991,7 @@ private fun DropletAppContent(
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = navBackStackEntry?.destination?.route ?: initialTab.route
                     val isTopLevelTab = DropletTab.entries.any { it.route == currentRoute }
+                    var pendingOpenAssetsAccountTemplate by rememberSaveable { mutableStateOf(false) }
 
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -1018,17 +1029,31 @@ private fun DropletAppContent(
                             }
                         },
                         floatingActionButton = {
-                            if (isTopLevelTab && currentRoute != DropletTab.ASSETS.route) {
-                                FloatingActionButton(
-                                    onClick = { showQuickCaptureSheet = true },
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.testTag("fab_quick_add"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "快捷记账",
-                                    )
+                            if (isTopLevelTab) {
+                                if (currentRoute == DropletTab.ASSETS.route) {
+                                    FloatingActionButton(
+                                        onClick = { pendingOpenAssetsAccountTemplate = true },
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.testTag("assets_add_account_fab"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "新建账户",
+                                        )
+                                    }
+                                } else {
+                                    FloatingActionButton(
+                                        onClick = { showQuickCaptureSheet = true },
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.testTag("fab_quick_add"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "快捷记账",
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -1062,6 +1087,8 @@ private fun DropletAppContent(
                                     { navController.navigate(DropletRoutes.MARKET_SYNC_SETTINGS) },
                                     { navController.navigate(DropletRoutes.ACCOUNT_MANAGEMENT) },
                                     showMessage,
+                                    pendingOpenAssetsAccountTemplate,
+                                    { pendingOpenAssetsAccountTemplate = false },
                                 )
                             }
                             composable(DropletTab.STATS.route) {

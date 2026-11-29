@@ -108,6 +108,9 @@ fun AssetsRoute(
     onOpenMarketSyncSettings: () -> Unit = {},
     onOpenAccountManagement: () -> Unit = {},
     onShowMessage: (String) -> Unit = {},
+    openAccountTemplateRequest: Boolean = false,
+    onConsumeOpenAccountTemplateRequest: () -> Unit = {},
+    showFloatingActionButton: Boolean = true,
     modifier: Modifier = Modifier,
     viewModel: AssetsViewModel = hiltViewModel(),
 ) {
@@ -160,6 +163,9 @@ fun AssetsRoute(
                 callback(result.exceptionOrNull()?.message)
             }
         },
+        openAccountTemplateRequest = openAccountTemplateRequest,
+        onConsumeOpenAccountTemplateRequest = onConsumeOpenAccountTemplateRequest,
+        showFloatingActionButton = showFloatingActionButton,
         modifier = modifier,
     )
 }
@@ -186,6 +192,9 @@ fun AssetsScreen(
     onCreateAsset: (CreateInvestmentAssetFormInput, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onCreateLoan: (CreateLoanPlanFormInput, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
     onCreateDebtProfile: (CreateDebtProfileFormInput, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    openAccountTemplateRequest: Boolean = false,
+    onConsumeOpenAccountTemplateRequest: () -> Unit = {},
+    showFloatingActionButton: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val amountsHidden = LocalAmountsHidden.current
@@ -200,6 +209,13 @@ fun AssetsScreen(
     var initialAssetClassForSheet by remember { mutableStateOf<AssetClass?>(null) }
     var showCreateLoanSheet by remember { mutableStateOf(false) }
     var showCreateDebtSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openAccountTemplateRequest) {
+        if (openAccountTemplateRequest) {
+            showTemplatePicker = true
+            onConsumeOpenAccountTemplateRequest()
+        }
+    }
 
     // Per-group expand/collapse overrides; groups with > AUTO_COLLAPSE_THRESHOLD items auto-collapse
     var groupExpandedOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -1444,19 +1460,22 @@ fun AssetsScreen(
         }
 
         // Yimu-style bottom-right "+" FAB dedicated to creating any account type
-        FloatingActionButton(
-            onClick = { showTemplatePicker = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .testTag("assets_add_account_fab"),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "新建账户",
-            )
+        // (Hosted by outer Scaffold in DropletApp so Snackbars automatically sit above the FAB.)
+        if (showFloatingActionButton) {
+            FloatingActionButton(
+                onClick = { showTemplatePicker = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .testTag("assets_add_account_fab"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "新建账户",
+                )
+            }
         }
     }
 
