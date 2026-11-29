@@ -86,6 +86,7 @@ import io.github.kvtttba.droplet.core.security.WebDavSyncPreferences
 import io.github.kvtttba.droplet.core.sync.LocalRollbackSnapshot
 import io.github.kvtttba.droplet.core.sync.RemoteBackupSnapshot
 import io.github.kvtttba.droplet.core.sync.WebDavConnectionTestResult
+import io.github.kvtttba.droplet.core.ui.account.AccountTemplatePickerContent
 import io.github.kvtttba.droplet.core.ui.theme.DropletTheme
 import io.github.kvtttba.droplet.core.ui.theme.ThemeMode
 import io.github.kvtttba.droplet.feature.aicapture.AiCaptureScreen
@@ -303,6 +304,24 @@ class DropletAppScreenshotTest {
         composeRule.onNodeWithTag("screen_account_management").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage(
             filePath = "src/test/snapshots/account_management_light.png",
+            roborazziOptions = roborazziOptions,
+        )
+    }
+
+    @Test
+    fun captureAccountTemplatePickerLight() {
+        composeRule.setContent {
+            DropletTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                Surface {
+                    AccountTemplatePickerContent(includeSpecializedFlows = true)
+                }
+            }
+        }
+        composeRule.onNodeWithTag("account_template_picker_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_template_tpl_bank_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_template_tpl_credit_card").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "src/test/snapshots/account_template_picker_light.png",
             roborazziOptions = roborazziOptions,
         )
     }
@@ -811,6 +830,33 @@ class DropletAppScreenshotTest {
     }
 
     @Test
+    fun interactiveShell_assetsYimuAccountCreationAndManagementWork() {
+        composeRule.setContent {
+            DropletAppShell(
+                initialTab = DropletTab.ASSETS,
+                initialThemeMode = ThemeMode.LIGHT,
+                initialDynamicColor = false,
+                assetsPreviewState = sampleAssetsUiState(),
+                accountManageContent = { onBack, _ ->
+                    AccountManagementScreen(
+                        uiState = sampleAccountManagementState(),
+                        onNavigateBack = onBack,
+                    )
+                },
+            )
+        }
+
+        composeRule.onNodeWithTag("screen_assets").assertIsDisplayed()
+        // Bottom-right FAB on Assets tab opens Yimu-style account template picker
+        composeRule.onNodeWithTag("assets_add_account_fab").performClick()
+        composeRule.onNodeWithTag("account_template_picker_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_template_tpl_bank_card").performClick()
+        composeRule.onNodeWithTag("account_editor_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_bank_chip_招行").performClick()
+        composeRule.onNodeWithTag("account_name_input").assertTextContains("招行储蓄卡", substring = true)
+    }
+
+    @Test
     fun interactiveShell_creditCardDetailAndReminderSettingsNavigationWork() {
         val sampleDetail = sampleCreditCardDetailUiState()
         composeRule.setContent {
@@ -1315,12 +1361,19 @@ class DropletAppScreenshotTest {
                     dueDay = 25,
                     remindDaysBefore = 3,
                 )
-            val daily = sampleOperationalAccounts
+            val cashAndBank = sampleOperationalAccounts
                 .filter { it.subType in setOf(AccountSubType.CASH, AccountSubType.DEBIT_CARD) }
                 .map { acct ->
                     val bal = when (acct.id) {
                         DefaultSeedCatalog.AccountIds.CASH -> "420.00"
-                        DefaultSeedCatalog.AccountIds.DEBIT_CARD -> "28450.00"
+                        else -> "28450.00"
+                    }
+                    AccountWithBalance(acct, Money.fromDecimalString(bal, Currency.CNY), 6)
+                }
+            val wallets = sampleOperationalAccounts
+                .filter { it.subType == AccountSubType.ONLINE_WALLET }
+                .map { acct ->
+                    val bal = when (acct.id) {
                         DefaultSeedCatalog.AccountIds.WECHAT -> "1620.50"
                         else -> "4180.00"
                     }
@@ -1329,9 +1382,9 @@ class DropletAppScreenshotTest {
             val usd = sampleOperationalAccounts.first { it.id == "sample:usd_cash" }
             return AccountManagementUiState(
                 activeGroups = listOf(
-                    AccountSectionGroup("日常资金账户", daily),
+                    AccountSectionGroup("资金账户", cashAndBank),
                     AccountSectionGroup(
-                        "信用账户",
+                        "信贷账户",
                         listOf(
                             AccountWithBalance(
                                 creditCard,
@@ -1340,8 +1393,9 @@ class DropletAppScreenshotTest {
                             ),
                         ),
                     ),
+                    AccountSectionGroup("网络钱包", wallets),
                     AccountSectionGroup(
-                        "投资、贷款与往来账户",
+                        "投资理财",
                         listOf(
                             AccountWithBalance(
                                 usd,
@@ -1351,7 +1405,7 @@ class DropletAppScreenshotTest {
                         ),
                     ),
                 ),
-                totalActiveCount = daily.size + 2,
+                totalActiveCount = cashAndBank.size + wallets.size + 2,
             )
         }
 
@@ -1467,6 +1521,30 @@ class DropletAppScreenshotTest {
             val loanSummary = sampleLoanPlanSummary()
             val debitCard = sampleOperationalAccounts
                 .first { it.id == DefaultSeedCatalog.AccountIds.DEBIT_CARD }
+            val wechatWallet = sampleOperationalAccounts
+                .first { it.id == DefaultSeedCatalog.AccountIds.WECHAT }
+            val alipayWallet = sampleOperationalAccounts
+                .first { it.id == DefaultSeedCatalog.AccountIds.ALIPAY }
+            val cmbDebit = Account(
+                id = "sample:cmb_debit",
+                name = "招行工资卡",
+                type = AccountType.ASSET,
+                subType = AccountSubType.DEBIT_CARD,
+                currency = Currency.CNY,
+                icon = "account_balance",
+                color = "#C62828",
+                includeInNetWorth = true,
+            )
+            val transitCard = Account(
+                id = "sample:transit_card",
+                name = "交通联合卡",
+                type = AccountType.ASSET,
+                subType = AccountSubType.STORED_VALUE,
+                currency = Currency.CNY,
+                icon = "directions_subway",
+                color = "#2E7D32",
+                includeInNetWorth = true,
+            )
             val usdCash = sampleOperationalAccounts
                 .first { it.id == "sample:usd_cash" }
 
@@ -1631,6 +1709,10 @@ class DropletAppScreenshotTest {
             val summary = PortfolioSummaryAggregator.aggregate(
                 accounts = listOf(
                     debitCard,
+                    cmbDebit,
+                    wechatWallet,
+                    alipayWallet,
+                    transitCard,
                     creditCard,
                     loanAccount,
                     usdCash,
@@ -1642,7 +1724,11 @@ class DropletAppScreenshotTest {
                     housingFund,
                 ),
                 accountBalancesById = mapOf(
-                    debitCard.id to Money.fromDecimalString("42800.00", Currency.CNY),
+                    debitCard.id to Money.fromDecimalString("22800.00", Currency.CNY),
+                    cmbDebit.id to Money.fromDecimalString("20000.00", Currency.CNY),
+                    wechatWallet.id to Money.fromDecimalString("1620.50", Currency.CNY),
+                    alipayWallet.id to Money.fromDecimalString("4180.00", Currency.CNY),
+                    transitCard.id to Money.fromDecimalString("186.00", Currency.CNY),
                     creditCard.id to Money.fromDecimalString("-12500.00", Currency.CNY),
                     loanAccount.id to -loanSummary.remainingPrincipal,
                     usdCash.id to Money.fromDecimalString("1500.00", Currency.USD),

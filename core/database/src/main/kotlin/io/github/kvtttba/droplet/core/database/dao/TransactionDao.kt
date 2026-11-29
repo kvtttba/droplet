@@ -475,6 +475,22 @@ interface TransactionDao {
 
     @Query(
         """
+        SELECT COALESCE(SUM(p.amount_minor), 0)
+        FROM postings p
+        INNER JOIN transactions t ON t.id = p.transaction_id
+        WHERE t.status = :status
+          AND p.account_id = :accountId
+          AND p.currency = :currency
+        """,
+    )
+    suspend fun getSingleAccountOriginalBalanceMinor(
+        accountId: String,
+        currency: Currency,
+        status: TransactionStatus = TransactionStatus.POSTED,
+    ): Long
+
+    @Query(
+        """
         SELECT p.account_id AS accountId,
                a.name AS accountName,
                a.type AS accountType,

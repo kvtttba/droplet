@@ -337,7 +337,8 @@ object DebtTransactionHelper {
         val isSupported = (account.type == AccountType.ASSET &&
             account.subType != AccountSubType.RECEIVABLE &&
             account.subType != AccountSubType.REIMBURSEMENT &&
-            account.subType != AccountSubType.INVEST_HOLDING) ||
+            account.subType != AccountSubType.INVEST_HOLDING &&
+            account.subType != AccountSubType.FIXED_ASSET) ||
             (account.type == AccountType.LIABILITY && account.subType == AccountSubType.CREDIT_CARD)
         require(isSupported) { "${label}「${account.name}」需为日常资金账户或信用账户" }
         require(account.currency == currency) {

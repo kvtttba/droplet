@@ -70,6 +70,19 @@ interface LedgerRepository {
         nowEpochMs: Long = System.currentTimeMillis(),
     )
 
+    /**
+     * Reconciles an existing balance-sheet account to [targetBalance] (signed ledger balance:
+     * positive for ASSET holdings, negative for LIABILITY debt) by posting a balanced adjustment
+     * against `Equity:OpeningBalance:{CCY}`. Returns the created transaction or `null` if unchanged.
+     */
+    suspend fun reconcileAccountBalance(
+        accountId: String,
+        targetBalance: Money,
+        exchangeRateOverride: ExchangeRateSnapshot? = null,
+        note: String? = null,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): Transaction? = null
+
     suspend fun setAccountArchived(
         accountId: String,
         archived: Boolean,
@@ -133,10 +146,12 @@ interface LedgerRepository {
         val OPERATIONAL_SUB_TYPES: List<AccountSubType> = listOf(
             AccountSubType.CASH,
             AccountSubType.DEBIT_CARD,
+            AccountSubType.ONLINE_WALLET,
             AccountSubType.CREDIT_CARD,
             AccountSubType.STORED_VALUE,
             AccountSubType.INVEST_CASH,
             AccountSubType.INVEST_HOLDING,
+            AccountSubType.FIXED_ASSET,
             AccountSubType.LOAN,
             AccountSubType.RECEIVABLE,
             AccountSubType.PAYABLE,
@@ -275,6 +290,65 @@ class LocalLedgerRepository(
                     )
                 transactionWriter.saveTransaction(openingTx)
             }
+        }
+    }
+
+    override suspend fun reconcileAccountBalance(
+        accountId: String,
+        targetBalance: Money,
+        exchangeRateOverride: ExchangeRateSnapshot?,
+        note: String?,
+        nowEpochMs: Long,
+    ): Transaction? {
+        ensureSeeded(nowEpochMs)
+        val cachedRates = exchangeRateDao.getAll().toExchangeRateTable()
+
+        return database.withTransaction {
+            val account = accountDao.getById(accountId)?.toDomain()
+                ?: error("未找到目标账户")
+            require(account.type == AccountType.ASSET || account.type == AccountType.LIABILITY) {
+                "仅资产或负债账户支持余额校准"
+            }
+            require(targetBalance.currency == account.currency) {
+                "校准余额币种 (${targetBalance.currency.code}) 必须与账户币种 (${account.currency.code}) 一致"
+            }
+
+            val currentMinor = transactionDao.getSingleAccountOriginalBalanceMinor(
+                accountId = account.id,
+                currency = account.currency,
+                status = TransactionStatus.POSTED,
+            )
+            val currentBalance = Money(currentMinor, account.currency)
+            val rateOverride = when {
+                account.currency == ledgerEngine.baseCurrency -> null
+                exchangeRateOverride != null -> exchangeRateOverride
+                cachedRates.findRate(account.currency, ledgerEngine.baseCurrency) != null -> null
+                else -> LedgerRepository.fallbackReferenceRate(
+                    from = account.currency,
+                    to = ledgerEngine.baseCurrency,
+                    capturedAt = nowEpochMs,
+                )
+            }
+            val adjustmentTx = ledgerEngine
+                .withRateProvider(cachedRates)
+                .buildBalanceAdjustment(
+                    meta = TransactionMeta(
+                        occurredAt = nowEpochMs,
+                        payee = "余额校准",
+                        note = note?.trim()?.takeIf { it.isNotEmpty() } ?: "${account.name} 余额校准",
+                        createdAt = nowEpochMs,
+                        updatedAt = nowEpochMs,
+                    ),
+                    accountId = account.id,
+                    accountType = account.type,
+                    currentBalance = currentBalance,
+                    targetBalance = targetBalance,
+                    exchangeRateOverride = rateOverride,
+                )
+            if (adjustmentTx != null) {
+                transactionWriter.saveTransaction(adjustmentTx)
+            }
+            adjustmentTx
         }
     }
 

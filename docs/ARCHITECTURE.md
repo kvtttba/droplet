@@ -58,7 +58,7 @@ droplet/
 
 所有账户与收支分类在底层均统一为 `Account`，归属五大基础类型：
 
-- `ASSET`（资产）：现金、储蓄卡、储值卡、投资现金户、投资持仓、借出应收、待报销
+- `ASSET`（资产）：现金、储蓄卡、网络钱包、储值卡、投资现金户、投资持仓、实物资产、借出应收、待报销
 - `LIABILITY`（负债）：信用卡、花呗/白条、分期贷款、借入应付
 - `EQUITY`（权益）：期初余额（`OpeningBalance`）、隐式币种兑换中转（`Trading:CNY/USD/HKD`）
 - `INCOME`（收入）：工资、奖金、利息收入、分红收入等二级分类
@@ -98,7 +98,7 @@ droplet/
 | `id` | `TEXT PK` | UUID |
 | `name` | `TEXT` | 名称（如「招行信用卡」「餐饮」「午餐」） |
 | `type` | `TEXT` | `ASSET` / `LIABILITY` / `EQUITY` / `INCOME` / `EXPENSE` |
-| `sub_type` | `TEXT` | `CASH` / `DEBIT_CARD` / `CREDIT_CARD` / `STORED_VALUE` / `INVEST_CASH` / `INVEST_HOLDING` / `LOAN` / `RECEIVABLE` / `PAYABLE` / `REIMBURSEMENT` / `CATEGORY` / `TRADING` / `OPENING` |
+| `sub_type` | `TEXT` | `CASH` / `DEBIT_CARD` / `ONLINE_WALLET` / `CREDIT_CARD` / `STORED_VALUE` / `INVEST_CASH` / `INVEST_HOLDING` / `FIXED_ASSET` / `LOAN` / `RECEIVABLE` / `PAYABLE` / `REIMBURSEMENT` / `CATEGORY` / `TRADING` / `OPENING` |
 | `parent_id` | `TEXT NULL` | 父级 ID（用于二级分类、往来人归组等） |
 | `currency` | `TEXT` | `CNY` / `USD` / `HKD` |
 | `icon` / `color` | `TEXT` | 图标标识与主题色 |

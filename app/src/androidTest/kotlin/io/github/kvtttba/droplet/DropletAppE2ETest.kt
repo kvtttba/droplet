@@ -1151,6 +1151,97 @@ class DropletAppE2ETest {
         }
     }
 
+    @Test
+    fun test11_endToEndMultiAccountCreateFromAssetsTemplateReconcileAndGroupedEditorPick() {
+        // 1. Open Assets tab and tap bottom-right "+" FAB to open Yimu-style template sheet
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("nav_tab_assets"), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag("nav_tab_assets").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("screen_assets"), timeoutMillis = 10_000)
+
+        composeRule.onNodeWithTag("assets_add_account_fab").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("account_template_picker_sheet"), timeoutMillis = 5_000)
+
+        // 2. Create a new Bank Debit Card ("招行储蓄卡") with ¥8,800 opening balance via 1-tap bank chip
+        composeRule.onNodeWithTag("account_template_tpl_bank_card").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("account_editor_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("account_bank_chip_招行").performClick()
+        composeRule.onNodeWithTag("account_opening_balance_input").performTextReplacement("8800")
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("account_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("account_editor_sheet")).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("screen_assets").performScrollToKey("section_daily_cash")
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("assets_account_招行储蓄卡"), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag("assets_account_招行储蓄卡").assertTextContains("8,800.00", substring = true)
+
+        // 3. Create a second Credit Card ("建行信用卡") directly from Assets "+" FAB
+        composeRule.onNodeWithTag("assets_add_account_fab").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("account_template_picker_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("account_template_tpl_credit_card").performScrollTo().performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("account_editor_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("account_bank_chip_建行").performClick()
+        composeRule.onNodeWithTag("account_credit_limit_input").performScrollTo().performTextReplacement("30000")
+        composeRule.onNodeWithTag("account_billing_day_input").performScrollTo().performTextReplacement("10")
+        composeRule.onNodeWithTag("account_due_day_input").performScrollTo().performTextReplacement("28")
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("account_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("account_editor_sheet")).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("screen_assets").performScrollToKey("section_credit")
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("assets_credit_card_建行信用卡"), timeoutMillis = 10_000)
+
+        // 4. Tap "招行储蓄卡" directly on Assets to reconcile balance from ¥8,800 -> ¥9,200
+        composeRule.onNodeWithTag("screen_assets").performScrollToKey("section_daily_cash")
+        composeRule.onNodeWithTag("assets_account_招行储蓄卡").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("account_editor_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("account_reconcile_balance_input").performScrollTo().performTextReplacement("9200")
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("account_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("account_editor_sheet")).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runCatching {
+                composeRule.onNodeWithTag("assets_account_招行储蓄卡").assertTextContains("9,200.00", substring = true)
+                true
+            }.getOrDefault(false)
+        }
+
+        // 5. Switch to Ledger -> Quick Capture -> Manual Editor -> Grouped All-Accounts Search Picker
+        composeRule.onNodeWithTag("nav_tab_ledger").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("screen_ledger"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("fab_quick_add").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("quick_capture_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("quick_capture_manual").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("screen_transaction_editor"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("editor_amount_input").performTextReplacement("50")
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("editor_lazy_column").performScrollToKey("account_picker")
+        composeRule.onNodeWithTag("editor_open_all_accounts_button").performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("grouped_account_picker_sheet"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("grouped_account_picker_search").performTextReplacement("建行")
+        Espresso.closeSoftKeyboard()
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("grouped_picker_account_建行信用卡"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("grouped_picker_account_建行信用卡").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("grouped_account_picker_sheet")).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("editor_lazy_column").performScrollToKey("metadata_card")
+        composeRule.onNodeWithTag("editor_payee_input").performTextReplacement("多卡建行消费测试")
+        Espresso.closeSoftKeyboard()
+        composeRule.onNodeWithTag("editor_save_button").performClick()
+
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("screen_ledger"), timeoutMillis = 10_000)
+        composeRule.waitUntilAtLeastOneExists(hasText("多卡建行消费测试", substring = true), timeoutMillis = 10_000)
+    }
+
     private fun isFlagSecureApplied(): Boolean {
         var applied = false
         composeRule.activityRule.scenario.onActivity { activity ->

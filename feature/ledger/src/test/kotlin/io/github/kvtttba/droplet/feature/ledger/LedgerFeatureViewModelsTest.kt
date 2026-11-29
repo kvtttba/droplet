@@ -581,6 +581,105 @@ class LedgerFeatureViewModelsTest {
         assertEquals(Money.fromDecimalString("500.00"), state.monthlyOverallBudget?.budget?.limitAmount)
     }
 
+    @Test
+    fun accountManagementSupportsMultipleBankAndCreditCardsReconciliationAndSearch() = runBlocking {
+        repository.ensureSeeded()
+        val vm = AccountManagementViewModel(repository)
+        vm.uiState.awaitFirst { it.totalActiveCount >= 5 }
+
+        // Create multiple debit cards, credit cards, online wallet, stored value, and fixed asset
+        vm.saveAccount(
+            AccountSaveRequest(
+                name = "招行储蓄卡",
+                subType = AccountSubType.DEBIT_CARD,
+                currency = Currency.CNY,
+                icon = "account_balance",
+                color = "#1565C0",
+                includeInNetWorth = true,
+                openingBalanceText = "5000.00",
+            ),
+        )
+        vm.saveAccount(
+            AccountSaveRequest(
+                name = "建行龙卡信用卡",
+                subType = AccountSubType.CREDIT_CARD,
+                currency = Currency.CNY,
+                icon = "credit_card",
+                color = "#C62828",
+                includeInNetWorth = true,
+                openingBalanceText = "1200.00",
+                creditLimitText = "30000.00",
+                billingDayText = "10",
+                dueDayText = "28",
+                remindDaysBeforeText = "3",
+            ),
+        )
+        vm.saveAccount(
+            AccountSaveRequest(
+                name = "公交卡",
+                subType = AccountSubType.STORED_VALUE,
+                currency = Currency.CNY,
+                icon = "directions_subway",
+                color = "#2E7D32",
+                includeInNetWorth = true,
+                openingBalanceText = "150.00",
+            ),
+        )
+        vm.saveAccount(
+            AccountSaveRequest(
+                name = "私家车",
+                subType = AccountSubType.FIXED_ASSET,
+                currency = Currency.CNY,
+                icon = "directions_car",
+                color = "#1976D2",
+                includeInNetWorth = false,
+                openingBalanceText = "120000.00",
+            ),
+        )
+
+        val populated = vm.uiState.awaitFirst { state ->
+            val allNames = state.activeGroups.flatMap { it.accounts }.map { it.account.name }
+            "招行储蓄卡" in allNames && "建行龙卡信用卡" in allNames && "公交卡" in allNames && "私家车" in allNames
+        }
+        val groupTitles = populated.activeGroups.map { it.title }
+        assertTrue("资金账户" in groupTitles)
+        assertTrue("信贷账户" in groupTitles)
+        assertTrue("网络钱包" in groupTitles)
+        assertTrue("充值账户" in groupTitles)
+        assertTrue("实物资产" in groupTitles)
+
+        // Reconcile 招行储蓄卡 from ¥5,000 -> ¥6,800 via balanced adjustment entry
+        val cmbDebit = populated.activeGroups.flatMap { it.accounts }.first { it.account.name == "招行储蓄卡" }.account
+        vm.saveAccount(
+            AccountSaveRequest(
+                existingAccount = cmbDebit,
+                name = "招行工资卡",
+                subType = AccountSubType.DEBIT_CARD,
+                currency = Currency.CNY,
+                icon = "account_balance",
+                color = "#1565C0",
+                includeInNetWorth = true,
+                targetBalanceText = "6800.00",
+            ),
+        )
+        val reconciled = vm.uiState.awaitFirst { state ->
+            state.activeGroups.flatMap { it.accounts }.any {
+                it.account.id == cmbDebit.id &&
+                    it.account.name == "招行工资卡" &&
+                    it.balance == Money.fromDecimalString("6800.00", Currency.CNY)
+            }
+        }
+        assertNotNull(reconciled)
+
+        // Live search narrows multi-account list immediately
+        vm.onSearchQueryChange("建行")
+        val filtered = vm.uiState.awaitFirst { state ->
+            state.searchQuery == "建行" &&
+                state.activeGroups.flatMap { it.accounts }.size == 1
+        }
+        assertEquals("建行龙卡信用卡", filtered.activeGroups.single().accounts.single().account.name)
+    }
+
     private suspend fun saveExpense(
         amount: String,
         categoryId: String,

@@ -3,6 +3,7 @@ package io.github.kvtttba.droplet.feature.assets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.kvtttba.droplet.core.database.repository.AccountMutationHelper
 import io.github.kvtttba.droplet.core.database.repository.CreateDebtProfileRequest
 import io.github.kvtttba.droplet.core.database.repository.CreateInvestmentAssetRequest
 import io.github.kvtttba.droplet.core.database.repository.CreateLoanPlanRequest
@@ -16,7 +17,9 @@ import io.github.kvtttba.droplet.core.database.repository.MarketSyncReport
 import io.github.kvtttba.droplet.core.database.repository.MarketSyncStatus
 import io.github.kvtttba.droplet.core.database.repository.OpenFixedDepositRequest
 import io.github.kvtttba.droplet.core.database.repository.ReimbursementAndRefundRepository
+import io.github.kvtttba.droplet.core.database.repository.SaveOrUpdateAccountInput
 import io.github.kvtttba.droplet.core.database.seed.DefaultSeedCatalog
+import io.github.kvtttba.droplet.core.ui.account.AccountFormSubmission
 import io.github.kvtttba.droplet.core.domain.credit.CreditCardStatementSummary
 import io.github.kvtttba.droplet.core.domain.debt.DebtProfileSummary
 import io.github.kvtttba.droplet.core.domain.debt.DebtSummaryCalculator
@@ -127,6 +130,7 @@ data class AssetsUiState(
     val isRefreshing: Boolean = false,
     val refreshNotice: AssetsRefreshNotice? = null,
     val excludedExpanded: Boolean = false,
+    val isSavingAccount: Boolean = false,
     val isCreatingAsset: Boolean = false,
     val isCreatingLoan: Boolean = false,
     val isCreatingDebtProfile: Boolean = false,
@@ -187,6 +191,7 @@ private data class AssetsRuntimeState(
     val isRefreshing: Boolean = false,
     val refreshNotice: AssetsRefreshNotice? = null,
     val excludedExpanded: Boolean = false,
+    val isSavingAccount: Boolean = false,
     val isCreatingAsset: Boolean = false,
     val isCreatingLoan: Boolean = false,
     val isCreatingDebtProfile: Boolean = false,
@@ -326,6 +331,7 @@ class AssetsViewModel @Inject constructor(
             isRefreshing = runtime.isRefreshing,
             refreshNotice = runtime.refreshNotice,
             excludedExpanded = runtime.excludedExpanded,
+            isSavingAccount = runtime.isSavingAccount,
             isCreatingAsset = runtime.isCreatingAsset,
             isCreatingLoan = runtime.isCreatingLoan,
             isCreatingDebtProfile = runtime.isCreatingDebtProfile,
@@ -687,6 +693,91 @@ class AssetsViewModel @Inject constructor(
         }
     }
 
+    fun saveAccount(
+        submission: AccountFormSubmission,
+        onResult: (Result<String>) -> Unit = {},
+    ) {
+        if (runtimeFlow.value.isSavingAccount) return
+        viewModelScope.launch {
+            runtimeFlow.update { it.copy(isSavingAccount = true) }
+            val result = runCatching {
+                val saved = AccountMutationHelper.saveOrUpdate(
+                    repository = ledgerRepository,
+                    input = SaveOrUpdateAccountInput(
+                        existingAccount = submission.existingAccount,
+                        name = submission.name,
+                        subType = submission.subType,
+                        currency = submission.currency,
+                        icon = submission.icon,
+                        color = submission.color,
+                        includeInNetWorth = submission.includeInNetWorth,
+                        openingBalanceText = submission.openingBalanceText,
+                        targetBalanceText = submission.targetBalanceText,
+                        balanceRateText = submission.balanceRateText,
+                        creditLimitText = submission.creditLimitText,
+                        billingDayText = submission.billingDayText,
+                        dueDayText = submission.dueDayText,
+                        remindDaysBeforeText = submission.remindDaysBeforeText,
+                    ),
+                    nowEpochMs = clock.nowEpochMs(),
+                )
+                saved
+            }
+
+            runtimeFlow.update { state ->
+                state.copy(
+                    isSavingAccount = false,
+                    userMessage = result.fold(
+                        onSuccess = { saved ->
+                            when {
+                                saved.created && saved.postedOpeningBalance ->
+                                    "账户「${saved.account.name}」已创建并自动生成期初余额复式分录"
+                                saved.created ->
+                                    "账户「${saved.account.name}」已创建"
+                                saved.reconciledBalance ->
+                                    "账户「${saved.account.name}」已更新并完成余额校准"
+                                else ->
+                                    "账户「${saved.account.name}」已更新"
+                            }
+                        },
+                        onFailure = { err -> err.message ?: "保存账户失败" },
+                    ),
+                )
+            }
+            onResult(result.map { it.account.id })
+        }
+    }
+
+    fun setAccountArchived(accountId: String, archived: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                ledgerRepository.setAccountArchived(
+                    accountId = accountId,
+                    archived = archived,
+                    nowEpochMs = clock.nowEpochMs(),
+                )
+            }.onSuccess {
+                runtimeFlow.update {
+                    it.copy(userMessage = if (archived) "账户已归档隐藏" else "账户已恢复")
+                }
+            }.onFailure { err ->
+                runtimeFlow.update { it.copy(userMessage = err.message ?: "操作失败") }
+            }
+        }
+    }
+
+    fun deleteAccountIfUnused(accountId: String) {
+        viewModelScope.launch {
+            ledgerRepository.deleteAccountIfUnused(accountId)
+                .onSuccess {
+                    runtimeFlow.update { it.copy(userMessage = "账户已删除") }
+                }
+                .onFailure { err ->
+                    runtimeFlow.update { it.copy(userMessage = err.message ?: "删除失败") }
+                }
+        }
+    }
+
     private fun buildRefreshNotice(
         report: MarketSyncReport,
         isManual: Boolean,
@@ -738,6 +829,7 @@ class AssetsViewModel @Inject constructor(
         val FUNDING_CASH_SUB_TYPES: Set<AccountSubType> = setOf(
             AccountSubType.CASH,
             AccountSubType.DEBIT_CARD,
+            AccountSubType.ONLINE_WALLET,
             AccountSubType.STORED_VALUE,
             AccountSubType.INVEST_CASH,
         )

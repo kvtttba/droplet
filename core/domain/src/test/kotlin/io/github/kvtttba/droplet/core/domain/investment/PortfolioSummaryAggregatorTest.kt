@@ -212,4 +212,38 @@ class PortfolioSummaryAggregatorTest {
         assertEquals(Money.fromDecimalString("1500.00", Currency.USD), summaryUsd.totalAssetsBase)
         assertEquals(Money.fromDecimalString("1500.00", Currency.USD), summaryUsd.netWorthBase)
     }
+
+    @Test
+    fun aggregate_separatesOnlineWalletsStoredValueAndFixedAssetsGroups() {
+        val bank1 = Account("acc:bank1", "招行储蓄卡", AccountType.ASSET, AccountSubType.DEBIT_CARD, currency = Currency.CNY)
+        val bank2 = Account("acc:bank2", "工行储蓄卡", AccountType.ASSET, AccountSubType.DEBIT_CARD, currency = Currency.CNY)
+        val alipay = Account("acc:alipay", "支付宝", AccountType.ASSET, AccountSubType.ONLINE_WALLET, currency = Currency.CNY)
+        val transit = Account("acc:transit", "公交卡", AccountType.ASSET, AccountSubType.STORED_VALUE, currency = Currency.CNY)
+        val car = Account("acc:car", "私家车", AccountType.ASSET, AccountSubType.FIXED_ASSET, currency = Currency.CNY)
+
+        val summary = PortfolioSummaryAggregator.aggregate(
+            accounts = listOf(bank1, bank2, alipay, transit, car),
+            accountBalancesById = mapOf(
+                bank1.id to Money.fromDecimalString("10000.00", Currency.CNY),
+                bank2.id to Money.fromDecimalString("20000.00", Currency.CNY),
+                alipay.id to Money.fromDecimalString("3500.00", Currency.CNY),
+                transit.id to Money.fromDecimalString("200.00", Currency.CNY),
+                car.id to Money.fromDecimalString("120000.00", Currency.CNY),
+            ),
+            positions = emptyList(),
+            baseCurrency = Currency.CNY,
+            exchangeRateProvider = rates,
+        )
+
+        val groupsByType = summary.groupSummaries.associateBy { it.group }
+        assertEquals(2, groupsByType.getValue(AssetOverviewGroup.DAILY_CASH).accountCount)
+        assertEquals(Money.fromDecimalString("30000.00", Currency.CNY), groupsByType.getValue(AssetOverviewGroup.DAILY_CASH).netBase)
+        assertEquals(1, groupsByType.getValue(AssetOverviewGroup.ONLINE_WALLET).accountCount)
+        assertEquals(Money.fromDecimalString("3500.00", Currency.CNY), groupsByType.getValue(AssetOverviewGroup.ONLINE_WALLET).netBase)
+        assertEquals(1, groupsByType.getValue(AssetOverviewGroup.STORED_VALUE).accountCount)
+        assertEquals(Money.fromDecimalString("200.00", Currency.CNY), groupsByType.getValue(AssetOverviewGroup.STORED_VALUE).netBase)
+        assertEquals(1, groupsByType.getValue(AssetOverviewGroup.FIXED_ASSET).accountCount)
+        assertEquals(Money.fromDecimalString("120000.00", Currency.CNY), groupsByType.getValue(AssetOverviewGroup.FIXED_ASSET).netBase)
+        assertEquals(Money.fromDecimalString("153700.00", Currency.CNY), summary.netWorthBase)
+    }
 }

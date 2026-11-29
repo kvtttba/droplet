@@ -138,7 +138,8 @@ class LedgerViewModel @Inject constructor(
             (acct.type == AccountType.ASSET &&
                 acct.subType != AccountSubType.RECEIVABLE &&
                 acct.subType != AccountSubType.REIMBURSEMENT &&
-                acct.subType != AccountSubType.INVEST_HOLDING) ||
+                acct.subType != AccountSubType.INVEST_HOLDING &&
+                acct.subType != AccountSubType.FIXED_ASSET) ||
                 (acct.type == AccountType.LIABILITY && acct.subType == AccountSubType.CREDIT_CARD)
         }
         val activeExpenseCategories = allAccounts.filter {

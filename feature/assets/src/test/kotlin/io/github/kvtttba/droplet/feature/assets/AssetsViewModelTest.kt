@@ -91,6 +91,7 @@ import io.github.kvtttba.droplet.core.security.CreditCardReminderPreferences
 import io.github.kvtttba.droplet.core.security.CreditCardReminderPreferencesRepository
 import io.github.kvtttba.droplet.core.security.DebtReminderPreferences
 import io.github.kvtttba.droplet.core.security.DebtReminderPreferencesRepository
+import io.github.kvtttba.droplet.core.ui.account.AccountFormSubmission
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -302,13 +303,38 @@ class AssetsViewModelTest {
         override fun observeAccountBalances(status: TransactionStatus): Flow<List<AccountCurrencyBalanceRow>> =
             MutableStateFlow(emptyList())
 
-        override suspend fun getAccountById(accountId: String): Account? = null
+        val savedAccounts = mutableListOf<Pair<Account, Money?>>()
+        val reconciledBalances = mutableListOf<Pair<String, Money>>()
+
+        override suspend fun getAccountById(accountId: String): Account? =
+            operationalAccountsFlow.value.firstOrNull { it.id == accountId }
+
         override suspend fun saveAccount(
             account: Account,
             openingBalance: Money?,
             openingExchangeRateOverride: ExchangeRateSnapshot?,
             nowEpochMs: Long,
-        ) = Unit
+        ) {
+            savedAccounts += account to openingBalance
+            operationalAccountsFlow.value = operationalAccountsFlow.value
+                .filterNot { it.id == account.id } + account
+        }
+
+        override suspend fun reconcileAccountBalance(
+            accountId: String,
+            targetBalance: Money,
+            exchangeRateOverride: ExchangeRateSnapshot?,
+            note: String?,
+            nowEpochMs: Long,
+        ): Transaction? {
+            reconciledBalances += accountId to targetBalance
+            return Transaction(
+                id = "tx-adj-$accountId",
+                occurredAt = nowEpochMs,
+                displayType = TransactionDisplayType.SPLIT,
+                postings = emptyList(),
+            )
+        }
 
         override suspend fun setAccountArchived(accountId: String, archived: Boolean, nowEpochMs: Long) = Unit
         override suspend fun deleteAccountIfUnused(accountId: String): Result<Unit> = Result.success(Unit)
@@ -760,6 +786,68 @@ class AssetsViewModelTest {
         vm.toggleExcludedExpanded()
         advanceUntilIdle()
         assertTrue(vm.uiState.value.excludedExpanded)
+
+        // Create multiple debit & credit accounts and reconcile balance directly from AssetsViewModel
+        var secondDebitId: String? = null
+        vm.saveAccount(
+            AccountFormSubmission(
+                name = "招行储蓄卡",
+                subType = AccountSubType.DEBIT_CARD,
+                currency = Currency.CNY,
+                icon = "account_balance",
+                color = "#1565C0",
+                includeInNetWorth = true,
+                openingBalanceText = "12000",
+            ),
+        ) { result ->
+            secondDebitId = result.getOrNull()
+        }
+        advanceUntilIdle()
+        assertNotNull(secondDebitId)
+
+        var creditId: String? = null
+        vm.saveAccount(
+            AccountFormSubmission(
+                name = "建行信用卡",
+                subType = AccountSubType.CREDIT_CARD,
+                currency = Currency.CNY,
+                icon = "credit_card",
+                color = "#C62828",
+                includeInNetWorth = true,
+                creditLimitText = "30000",
+                billingDayText = "10",
+                dueDayText = "28",
+                remindDaysBeforeText = "3",
+            ),
+        ) { result ->
+            creditId = result.getOrNull()
+        }
+        advanceUntilIdle()
+        assertNotNull(creditId)
+
+        // Edit & reconcile existing debit account balance to ¥15,000
+        val createdDebit = ledgerRepo.savedAccounts.first { it.first.id == secondDebitId }.first
+        var reconcileErr: String? = "unset"
+        vm.saveAccount(
+            AccountFormSubmission(
+                existingAccount = createdDebit,
+                name = "招行工资卡",
+                subType = AccountSubType.DEBIT_CARD,
+                currency = Currency.CNY,
+                icon = "account_balance",
+                color = "#1565C0",
+                includeInNetWorth = true,
+                targetBalanceText = "15000",
+            ),
+        ) { result ->
+            reconcileErr = result.exceptionOrNull()?.message
+        }
+        advanceUntilIdle()
+        assertNull(reconcileErr)
+        assertEquals(
+            secondDebitId to Money.fromDecimalString("15000.00", Currency.CNY),
+            ledgerRepo.reconciledBalances.single(),
+        )
 
         collector.cancel()
     }
